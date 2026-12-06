@@ -22,11 +22,9 @@ Run unit tests and bytecode contract checks on NeoForge:
 ./gradlew :neoforge:test -Pminecraft_version=1.21.1 -Ploader=neoforge --no-configuration-cache
 ```
 
-## Regenerating the Mod Icon
+## Project Icon
 
-```bash
-python3 scripts/draw_icon.py
-```
+Geometric vector artwork is stored at `docs/icon.svg`, with 512×512 PNG exports at `common/src/main/resources/icon.png`, `common/src/main/resources/assets/tapetum/icon.png`, and `docs/icon.png`.
 
 ## License
 
