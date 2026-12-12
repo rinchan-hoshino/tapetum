@@ -1,5 +1,18 @@
 # Changelog
 
+## [1.1.2] - 2026-12-12
+
+### Added
+- Full 12-target multi-version matrix support adding Minecraft `26.4` (Fabric & NeoForge), adapting to `VertexFormat` moving back to `com.mojang.blaze3d.vertex`, Iris `1.12.4` 56-byte extended entity vertex layout, and Sodium `0.9.4`.
+- Bidirectional Mixin refmap guardrails in `scripts/build-matrix.py` and `MixinTargetBytecodeContractTest` (verifying `*.refmap.json` presence and matching `refmap` declarations on obfuscated targets, and rejecting dangling refmap files/declarations on unobfuscated `26.x` and NeoForge targets).
+- Unified `./scripts/verify.sh` gate covering all 12 release targets, per-JAR & refmap audits, `1.21.1` and `26.4` NeoForge bytecode contract / 56B vertex parity tests, and release inventory checks.
+
+### Fixed
+- Fixed missing Mixin `refmap` declaration in Forge `1.20.1` (`common/src/v120/resources/tapetum.mixins.json`) and aligned Fabric `1.20.1`/`1.21.1` `tapetum.fabric.mixins.json` refmap declarations.
+
+### Changed
+- Upgraded build toolchain to Gradle `9.9.4`, `fabric-loom` `1.20.1`, NeoForge `moddev`/`legacyforge` `2.0.150`, and `fabric_loader` `0.20.1`.
+
 ## [1.1.1] - 2026-11-28
 
 ### Fixed

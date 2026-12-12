@@ -4,18 +4,8 @@ plugins {
 }
 
 def root = rootProject
-def unobfuscated = root.minecraft_version.startsWith('26.')
+def unobfuscated = root.mcAtLeast(26, 0)
 apply plugin: unobfuscated ? 'net.fabricmc.fabric-loom' : 'fabric-loom'
-
-if (unobfuscated) {
-    configurations.configureEach {
-        resolutionStrategy.eachDependency { details ->
-            if (details.requested.group == 'org.lwjgl' && details.requested.version?.contains('-mojang-')) {
-                details.useVersion(details.requested.version.substring(0, details.requested.version.indexOf('-mojang-')))
-            }
-        }
-    }
-}
 
 loom.interfaceInjection.getIsEnabled().set(false)
 
@@ -35,11 +25,14 @@ sourceSets {
     }
     main {
         java.srcDir root.file('common/src/main/java')
-        if (apiLayer.startsWith('v26')) {
+        if (root.mcAtLeast(26, 0)) {
             java.srcDir root.file('common/src/v26/java')
             resources.srcDir root.file('common/src/v26/resources')
             java.srcDir file('src/v26/java')
             resources.srcDir file('src/v26/resources')
+            if (!root.mcAtLeast(26, 4)) {
+                java.srcDir root.file('common/src/v26_pre4/java')
+            }
         }
         java.srcDir root.file("common/src/${apiLayer}/java")
         resources.srcDir root.file('common/src/main/resources')

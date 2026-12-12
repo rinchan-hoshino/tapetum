@@ -12,7 +12,7 @@ Named after the *tapetum lucidum*, the reflective crystal layer behind a cat's i
 
 ## Why Frame Rates Drop Around Entities With Shaders
 
-Without shaders, Sodium and Embeddium write entity cubes straight into compact 36-byte buffers. As soon as you enable an Iris or Oculus shader pack, every entity, armor piece, block entity, and modded model must be emitted in an extended 54-byte shader layout with per-face tangents, mid-texture coordinates, and material IDs. Most mods (and even vanilla model parts or enchanted glint wrappers) fall back to slow per-vertex conversion, recalculating tangents and allocating temporary vectors on the render thread every single frame.
+Without shaders, Sodium and Embeddium write entity cubes straight into compact 36-byte buffers. As soon as you enable an Iris or Oculus shader pack, every entity, armor piece, block entity, and modded model must be emitted in an extended 54-byte (56-byte on 26.4 / Iris 1.12.4+) shader layout with per-face tangents, mid-texture coordinates, and material IDs. Most mods (and even vanilla model parts or enchanted glint wrappers) fall back to slow per-vertex conversion, recalculating tangents and allocating temporary vectors on the render thread every single frame.
 
 ## What Tapetum Does
 
@@ -30,7 +30,7 @@ Without shaders, Sodium and Embeddium write entity cubes straight into compact 3
 
 ## Performance
 
-Tapetum targets **CPU-side entity, armor, and block-entity vertex emission** when shaders are active, pre-baking local normals, `midUV`, and Iris-compatible tangents once per model and streaming transformed 54-byte vertices directly into off-heap buffers. It does not touch GPU shaders, chunk meshing, lighting, or world generation.
+Tapetum targets **CPU-side entity, armor, and block-entity vertex emission** when shaders are active, pre-baking local normals, `midUV`, and Iris-compatible tangents once per model and streaming transformed 54/56-byte vertices directly into off-heap buffers. It does not touch GPU shaders, chunk meshing, lighting, or world generation.
 
 ![In-Game F3 & Frametime Graph Comparison (Without Tapetum vs With Tapetum v1.1.1)](https://raw.githubusercontent.com/rinchan-hoshino/tapetum/main/docs/screenshots/03-ingame-frametime.png)
 
@@ -75,6 +75,7 @@ Configure in-game or edit `config/tapetum.json`:
 
 ## Compatibility
 
+- **Supported versions (12 targets)**: Minecraft `1.20.1` (Fabric & Forge), `1.21.1` (Fabric & NeoForge), `26.1.2` (Fabric & NeoForge), `26.2` (Fabric & NeoForge), `26.3` (Fabric & NeoForge), and `26.4` (Fabric & NeoForge).
 - **Client-only performance mod**: Safe to leave in server mod folders. Client rendering hooks never load on dedicated servers, and no hard dependencies are required (Tapetum safely idles if shaders or optional content mods are absent).
-- **Sodium / Embeddium & Iris / Oculus**: Built specifically to pair with Sodium/Embeddium's off-heap `VertexBufferWriter` and Iris/Oculus's 54-byte extended shader vertex format, keeping both intact and falling back gracefully to standard `VertexConsumer` whenever a custom wrapper or unknown format is encountered.
+- **Sodium / Embeddium & Iris / Oculus**: Built specifically to pair with Sodium/Embeddium's off-heap `VertexBufferWriter` and Iris/Oculus's 54/56-byte extended shader vertex format, keeping both intact and falling back gracefully to standard `VertexConsumer` whenever a custom wrapper or unknown format is encountered.
 - **ScalableLux, Starlight, Moonrise & C2ME**: Fully compatible and orthogonal. Those mods optimize chunk lighting, chunk scheduling, and multithreaded world generation, whereas Tapetum only optimizes client-side entity and block-entity quad/tangent emission on the render thread, so their mixin targets and runtime paths do not overlap.

@@ -10,6 +10,7 @@ import dev.rinchan.tapetum.geometry.BakedQuadMesh;
 import dev.rinchan.tapetum.vertex.EntityVertexLayout;
 import dev.rinchan.tapetum.vertex.FastEntityVertexWriter;
 import dev.rinchan.tapetum.vertex.TangentMath;
+import java.lang.reflect.Method;
 import java.util.ArrayList;
 import java.util.EnumSet;
 import java.util.List;
@@ -273,6 +274,97 @@ final class FastEntityVertexWriterParityTest {
         assertEquals(0.0f, mesh.normal[1], 1e-5f);
         assertEquals(1.0f, mesh.normal[2], 1e-5f);
         assertNotEquals(0, mesh.tangentW[0], "Recovered quad must produce valid non-degenerate tangent");
+    }
+
+    @Test
+    void writeQuadsToBuffer56BMatchesIris26_4LayoutWhenSupported() throws Exception {
+        Method writeWithStride;
+        try {
+            writeWithStride = FastEntityVertexWriter.class.getMethod(
+                    "writeQuadsToBufferWithStride",
+                    BakedQuadMesh.class,
+                    int.class,
+                    int.class,
+                    Matrix4f.class,
+                    Matrix3f.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    int.class,
+                    short.class,
+                    short.class,
+                    short.class,
+                    long.class);
+        } catch (NoSuchMethodException ignored) {
+            return;
+        }
+
+        float[] pos = {
+            0f, 0f, 0f,
+            1f, 0f, 0f,
+            1f, 1f, 0f,
+            0f, 1f, 0f
+        };
+        float[] uv = {
+            0f, 0f,
+            0.5f, 0f,
+            0.5f, 0.5f,
+            0f, 0.5f
+        };
+        float[] midUv = {0.25f, 0.25f};
+        float[] normal = {0f, 0f, 1f};
+        Vector4f tanOut = new Vector4f();
+        TangentMath.computeFlatTangent(
+                0f, 0f, 1f,
+                0f, 0f, 0f, 0f, 0f,
+                1f, 0f, 0f, 0.5f, 0f,
+                1f, 1f, 0f, 0.5f, 0.5f,
+                tanOut);
+        float[] tangent = {tanOut.x, tanOut.y, tanOut.z};
+        byte[] tangentW = {(byte) tanOut.w};
+
+        BakedQuadMesh mesh = new BakedQuadMesh(1, pos, uv, midUv, normal, tangent, tangentW);
+        Matrix4f pose = new Matrix4f().translate(2f, 3f, -4f).rotateY((float) (Math.PI / 2.0));
+        Matrix3f normMat = new Matrix3f(pose).invert().transpose();
+        int expectedNormal = EntityVertexLayout.packNormI8(1f, 0f, 0f);
+
+        long buf56 = MemoryUtil.nmemAlloc(4L * EntityVertexLayout.STRIDE_56B);
+        try {
+            int written = (int) writeWithStride.invoke(
+                    null,
+                    mesh, 0, 1, pose, normMat,
+                    0x00F000F0, 0x000A0000, 0xFF112233,
+                    EntityVertexLayout.STRIDE_56B,
+                    (short) 12, (short) 34, (short) 56,
+                    buf56);
+            assertEquals(4, written);
+
+            long v1 = buf56 + EntityVertexLayout.STRIDE_56B;
+            assertEquals(2f, MemoryUtil.memGetFloat(v1), 1e-5f);
+            assertEquals(3f, MemoryUtil.memGetFloat(v1 + 4L), 1e-5f);
+            assertEquals(-5f, MemoryUtil.memGetFloat(v1 + 8L), 1e-5f);
+            assertEquals(0xFF112233, MemoryUtil.memGetInt(v1 + 12L));
+            assertEquals(0.5f, MemoryUtil.memGetFloat(v1 + 16L), 1e-6f);
+            assertEquals(0.0f, MemoryUtil.memGetFloat(v1 + 20L), 1e-6f);
+            assertEquals(0x000A0000, MemoryUtil.memGetInt(v1 + 24L));
+            assertEquals(0x00F000F0, MemoryUtil.memGetInt(v1 + 28L));
+            assertEquals(expectedNormal, MemoryUtil.memGetInt(v1 + 32L));
+            assertEquals((short) 12, MemoryUtil.memGetShort(v1 + EntityVertexLayout.OFFSET_IRIS_ENTITY_X));
+            assertEquals((short) 34, MemoryUtil.memGetShort(v1 + EntityVertexLayout.OFFSET_IRIS_ENTITY_Y));
+            assertEquals((short) 56, MemoryUtil.memGetShort(v1 + EntityVertexLayout.OFFSET_IRIS_ENTITY_Z));
+            assertEquals((short) 0, MemoryUtil.memGetShort(v1 + EntityVertexLayout.OFFSET_IRIS_ENTITY_PAD));
+            assertEquals(0.25f, MemoryUtil.memGetFloat(v1 + EntityVertexLayout.OFFSET_MID_UV_56B), 1e-6f);
+            assertEquals(0.25f, MemoryUtil.memGetFloat(v1 + EntityVertexLayout.OFFSET_MID_UV_56B + 4L), 1e-6f);
+            assertNotEquals(0, MemoryUtil.memGetInt(v1 + EntityVertexLayout.OFFSET_TANGENT_56B));
+
+            BakedQuadMesh.Builder capture = BakedQuadMesh.plainBuilder();
+            capture.captureOffHeapQuads(buf56, 4, EntityVertexLayout.STRIDE_56B);
+            BakedQuadMesh roundTrip = capture.build();
+            assertEquals(1, roundTrip.quadCount);
+            assertEquals(1.0f, roundTrip.normal[0], 0.02f);
+        } finally {
+            MemoryUtil.nmemFree(buf56);
+        }
     }
 
     private static final class RecordedVertex {

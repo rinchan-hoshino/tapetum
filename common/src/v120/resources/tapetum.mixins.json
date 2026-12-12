@@ -3,6 +3,7 @@
   "minVersion": "0.8",
   "package": "dev.rinchan.tapetum.mixin",
   "compatibilityLevel": "JAVA_17",
+  "refmap": "tapetum.refmap.json",
   "plugin": "dev.rinchan.tapetum.mixin.TapetumMixinPlugin",
   "injectors": {
     "defaultRequire": 1

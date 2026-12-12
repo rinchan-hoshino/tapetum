@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Build all 10 supported loader/version targets from profiles.json and audit every JAR."""
+"""Build all supported loader/version targets from profiles.json and audit every JAR."""
 import argparse
 import fcntl
 import hashlib
@@ -60,6 +60,18 @@ def discover_jdk(major: int) -> str:
     raise RuntimeError(f"Could not find JDK {major}")
 
 
+def parse_mc_version(version: str) -> tuple[int, ...]:
+    parts = []
+    for part in version.split("."):
+        digits = "".join(ch for ch in part if ch.isdigit())
+        parts.append(int(digits) if digits else 0)
+    return tuple(parts)
+
+
+def expects_refmap(minecraft: str, loader: str) -> bool:
+    return parse_mc_version(minecraft) < (26, 0) and loader != "neoforge"
+
+
 def verify_jar(jar_path: Path, minecraft: str, loader: str):
     size = jar_path.stat().st_size
     if size >= MAX_JAR_BYTES:
@@ -90,6 +102,41 @@ def verify_jar(jar_path: Path, minecraft: str, loader: str):
                     f"Unexpected pack_format == 15 pack.mcmeta in {jar_path.name}"
                 )
 
+        mixin_configs = sorted(n for n in names if n.endswith(".mixins.json"))
+        refmaps = sorted(n for n in names if n.endswith(".refmap.json"))
+        if not mixin_configs:
+            raise RuntimeError(f"Missing *.mixins.json in {jar_path.name}")
+
+        if expects_refmap(minecraft, loader):
+            if not refmaps:
+                raise RuntimeError(
+                    f"Obfuscated target {minecraft}-{loader} is missing *.refmap.json in {jar_path.name}"
+                )
+            for refmap_name in refmaps:
+                refmap_data = json.loads(zf.read(refmap_name).decode("utf-8"))
+                if not isinstance(refmap_data, dict) or not refmap_data:
+                    raise RuntimeError(f"Empty or invalid refmap '{refmap_name}' in {jar_path.name}")
+            for cfg_name in mixin_configs:
+                cfg = json.loads(zf.read(cfg_name).decode("utf-8"))
+                declared = cfg.get("refmap")
+                if not isinstance(declared, str) or not declared.strip() or declared not in refmaps:
+                    raise RuntimeError(
+                        f"Mixin config '{cfg_name}' in {jar_path.name} must declare a valid refmap from "
+                        f"{refmaps}, got {declared!r}"
+                    )
+        else:
+            if refmaps:
+                raise RuntimeError(
+                    f"Unobfuscated target {minecraft}-{loader} must not package refmap(s) {refmaps} in {jar_path.name}"
+                )
+            for cfg_name in mixin_configs:
+                cfg = json.loads(zf.read(cfg_name).decode("utf-8"))
+                if "refmap" in cfg:
+                    raise RuntimeError(
+                        f"Unobfuscated target {minecraft}-{loader} has dangling 'refmap' in "
+                        f"'{cfg_name}' ({jar_path.name}): {cfg.get('refmap')!r}"
+                    )
+
 
 def main():
     parser = argparse.ArgumentParser()
@@ -119,7 +166,8 @@ def main():
             continue
         loaders = profile["loaders"]
         env = os.environ.copy()
-        daemon_java = all_jdks.get(21) if profile["java"] < 21 else all_jdks[profile["java"]]
+        # Gradle 9.9 + fabric-loom 1.20+ run the daemon on JDK 25; Java 17/21 targets use Gradle toolchains.
+        daemon_java = all_jdks[max(all_jdks)]
         env["JAVA_HOME"] = daemon_java
 
         tasks = []
@@ -163,7 +211,7 @@ def main():
     (output / "manifest.json").write_text(json.dumps(manifest, indent=2) + "\n")
     if not args.profile:
         audit_env = os.environ.copy()
-        audit_env["JAVA_HOME"] = all_jdks[profiles["1.21.1"]["java"]]
+        audit_env["JAVA_HOME"] = all_jdks[max(all_jdks)]
         subprocess.run(
             [
                 str(ROOT / "gradlew"),

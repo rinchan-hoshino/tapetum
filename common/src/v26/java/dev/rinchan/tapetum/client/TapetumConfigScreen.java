@@ -12,7 +12,7 @@ import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.CommonComponents;
 import net.minecraft.network.chat.Component;
 
-public final class TapetumConfigScreen extends Screen {
+public final class TapetumConfigScreen extends VersionedTapetumScreen {
     private static final double MIN_CULL_DISTANCE = 8.0;
     private static final double MAX_CULL_DISTANCE = 128.0;
 
@@ -86,8 +86,7 @@ public final class TapetumConfigScreen extends Screen {
     }
 
     @Override
-    public void extractRenderState(GuiGraphicsExtractor graphics, int mouseX, int mouseY, float partialTick) {
-        super.extractRenderState(graphics, mouseX, mouseY, partialTick);
+    protected void renderTapetumOverlay(GuiGraphicsExtractor graphics) {
 
         graphics.centeredText(this.font, this.title, this.width / 2, 10, 0xFFEAF6F6);
 

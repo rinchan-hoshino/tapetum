@@ -1,13 +1,20 @@
 plugins {
-    id 'fabric-loom' version '1.14.10' apply false
-    id 'net.neoforged.moddev' version '2.0.148' apply false
-    id 'net.neoforged.moddev.legacyforge' version '2.0.148' apply false
+    id 'fabric-loom' version '1.20.1' apply false
+    id 'net.neoforged.moddev' version '2.0.150' apply false
+    id 'net.neoforged.moddev.legacyforge' version '2.0.150' apply false
 }
 
 def profiles = new groovy.json.JsonSlurper().parse(file('profiles.json'))
 def selected = providers.gradleProperty('minecraft_version').get()
 def target = profiles[selected]
 if (target == null) throw new GradleException("Unsupported Minecraft profile: ${selected}")
+
+def mcParts = selected.split('\\.').collect { it.replaceAll('[^0-9].*$', '') as int }
+ext.mcAtLeast = { int major, int minor = 0 ->
+    int curMajor = mcParts.size() > 0 ? mcParts[0] : 0
+    int curMinor = mcParts.size() > 1 ? mcParts[1] : 0
+    return curMajor > major || (curMajor == major && curMinor >= minor)
+}
 
 ext.java_version = target.java
 ext.api_layer = target.api

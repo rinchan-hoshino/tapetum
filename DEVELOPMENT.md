@@ -1,8 +1,16 @@
 # Development
 
+## Full Verification
+
+Run the full 12-target release matrix (`1.20.1` Fabric/Forge, `1.21.1` Fabric/NeoForge, `26.1.2` Fabric/NeoForge, `26.2` Fabric/NeoForge, `26.3` Fabric/NeoForge, `26.4` Fabric/NeoForge), bidirectional Mixin refmap & JAR audits, `1.21.1` + `26.4` NeoForge bytecode contract & 54B/56B parity tests, and release inventory check:
+
+```bash
+./scripts/verify.sh
+```
+
 ## Build Matrix
 
-Build and audit all 10 targets defined in `profiles.json` (`1.20.1` Fabric/Forge, `1.21.1` Fabric/NeoForge, `26.1.2` Fabric/NeoForge, `26.2` Fabric/NeoForge, `26.3` Fabric/NeoForge):
+Build and audit all 12 targets defined in `profiles.json`:
 
 ```bash
 python3 scripts/build-matrix.py
@@ -11,15 +19,16 @@ python3 scripts/build-matrix.py
 Build a single Minecraft version profile:
 
 ```bash
-python3 scripts/build-matrix.py --profile 1.21.1
+python3 scripts/build-matrix.py --profile 26.4
 ```
 
 ## Unit Tests
 
-Run unit tests and bytecode contract checks on NeoForge:
+Run unit tests, bytecode contract checks, and 54B/56B parity tests on NeoForge:
 
 ```bash
 ./gradlew :neoforge:test -Pminecraft_version=1.21.1 -Ploader=neoforge --no-configuration-cache
+./gradlew :neoforge:test -Pminecraft_version=26.4 -Ploader=neoforge --no-configuration-cache
 ```
 
 ## Project Icon
