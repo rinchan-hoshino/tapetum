@@ -4,6 +4,7 @@ import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.rinchan.tapetum.vertex.FastEntityVertexWriter;
 import dev.rinchan.tapetum.vertex.FormatAwareWriter;
+import dev.rinchan.tapetum.vertex.SodiumVertexBridge;
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
 import org.lwjgl.system.MemoryStack;
 import org.spongepowered.asm.mixin.Mixin;
@@ -32,7 +33,17 @@ public abstract class UnshadedVertexConsumerFastMixin implements VertexBufferWri
 
     @Override
     public boolean canUseIntrinsics() {
-        return VertexBufferWriter.tryOf(this.delegate) != null;
+        return SodiumVertexBridge.tryOf(this.delegate) != null;
+    }
+
+    @Override
+    public boolean sodium$canUseIntrinsics() {
+        return SodiumVertexBridge.tryOf(this.delegate) != null;
+    }
+
+    @Override
+    public boolean sodium$canUseIntrinsics(VertexFormat format) {
+        return SodiumVertexBridge.tryOf(this.delegate) != null;
     }
 
     @Override
@@ -42,6 +53,12 @@ public abstract class UnshadedVertexConsumerFastMixin implements VertexBufferWri
 
     @Override
     public void push(MemoryStack stack, long ptr, int count, VertexFormat format) {
+        FastEntityVertexWriter.pushWithFixedNormal(
+                this.delegate, stack, ptr, count, format, this.normalX, this.normalY, this.normalZ);
+    }
+
+    @Override
+    public void sodium$push(MemoryStack stack, long ptr, int count, VertexFormat format) {
         FastEntityVertexWriter.pushWithFixedNormal(
                 this.delegate, stack, ptr, count, format, this.normalX, this.normalY, this.normalZ);
     }

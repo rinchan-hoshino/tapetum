@@ -1,18 +1,20 @@
 package dev.rinchan.tapetum.mixin.vertex;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.rinchan.tapetum.vertex.EntityVertexLayout;
 import dev.rinchan.tapetum.vertex.FastEntityVertexWriter;
 import dev.rinchan.tapetum.vertex.FormatAwareWriter;
 import dev.rinchan.tapetum.vertex.IrisVertexBridge;
+import dev.rinchan.tapetum.vertex.SodiumVertexBridge;
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
-import net.caffeinemc.mods.sodium.api.vertex.format.common.EntityVertex;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 import org.spongepowered.asm.mixin.Mixin;
 import org.spongepowered.asm.mixin.Pseudo;
 import org.spongepowered.asm.mixin.Shadow;
+import org.spongepowered.asm.mixin.Unique;
 
 /**
  * Implements Sodium's {@link VertexBufferWriter} on SimpleBedrockModel v2's
@@ -45,8 +47,23 @@ public abstract class LightPassVertexRouterFastMixin
 
     @Override
     public boolean canUseIntrinsics() {
-        return VertexBufferWriter.tryOf(this.ordinary) != null
-                && VertexBufferWriter.tryOf(this.emissive) != null;
+        return tapetum$canRouteFast();
+    }
+
+    @Override
+    public boolean sodium$canUseIntrinsics() {
+        return tapetum$canRouteFast();
+    }
+
+    @Override
+    public boolean sodium$canUseIntrinsics(VertexFormat format) {
+        return tapetum$canRouteFast();
+    }
+
+    @Unique
+    private boolean tapetum$canRouteFast() {
+        return SodiumVertexBridge.tryOf(this.ordinary) != null
+                && SodiumVertexBridge.tryOf(this.emissive) != null;
     }
 
     @Override
@@ -61,17 +78,27 @@ public abstract class LightPassVertexRouterFastMixin
 
     @Override
     public void push(MemoryStack stack, long ptr, int count, VertexFormat format) {
+        tapetum$pushRouted(stack, ptr, count, format);
+    }
+
+    @Override
+    public void sodium$push(MemoryStack stack, long ptr, int count, VertexFormat format) {
+        tapetum$pushRouted(stack, ptr, count, format);
+    }
+
+    @Unique
+    private void tapetum$pushRouted(MemoryStack stack, long ptr, int count, VertexFormat format) {
         if (this.pending) {
             this.flush();
         }
         if (count <= 0) {
             return;
         }
-        VertexBufferWriter ordWriter = VertexBufferWriter.tryOf(this.ordinary);
-        VertexBufferWriter emiWriter = VertexBufferWriter.tryOf(this.emissive);
+        Object ordWriter = SodiumVertexBridge.tryOf(this.ordinary);
+        Object emiWriter = SodiumVertexBridge.tryOf(this.emissive);
         VertexFormat irisFmt = IrisVertexBridge.getVerifiedEntityFormat();
         int stride = -1;
-        if (format == EntityVertex.FORMAT) {
+        if (format == DefaultVertexFormat.NEW_ENTITY) {
             stride = EntityVertexLayout.STRIDE_36B;
         } else if (irisFmt != null && format == irisFmt) {
             stride = EntityVertexLayout.STRIDE_54B;

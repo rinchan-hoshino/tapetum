@@ -1,13 +1,14 @@
 package dev.rinchan.tapetum.geometry;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.rinchan.tapetum.vertex.EntityVertexLayout;
+import dev.rinchan.tapetum.vertex.SodiumVertexBridge;
 import dev.rinchan.tapetum.vertex.TangentMath;
 import java.util.Arrays;
 import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
-import net.caffeinemc.mods.sodium.api.vertex.format.common.EntityVertex;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.joml.Vector4f;
@@ -296,22 +297,8 @@ public final class BakedQuadMesh {
     }
 
     private static final class SodiumBuilderFactory {
-        private static final boolean SODIUM_PRESENT = detectSodium();
-
         static Builder create() {
-            return SODIUM_PRESENT ? SodiumBuilderHolder.create() : new Builder();
-        }
-
-        private static boolean detectSodium() {
-            try {
-                Class.forName(
-                        "net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter",
-                        false,
-                        BakedQuadMesh.class.getClassLoader());
-                return true;
-            } catch (ClassNotFoundException | LinkageError ignored) {
-                return false;
-            }
+            return SodiumVertexBridge.supportsVertexFormatWriter() ? SodiumBuilderHolder.create() : new Builder();
         }
     }
 
@@ -328,13 +315,33 @@ public final class BakedQuadMesh {
         }
 
         @Override
+        public boolean sodium$canUseIntrinsics() {
+            return true;
+        }
+
+        @Override
+        public boolean sodium$canUseIntrinsics(VertexFormat format) {
+            return true;
+        }
+
+        @Override
         public void push(MemoryStack stack, long ptr, int count, VertexFormat format) {
+            capturePush(ptr, count, format);
+        }
+
+        @Override
+        public void sodium$push(MemoryStack stack, long ptr, int count, VertexFormat format) {
+            capturePush(ptr, count, format);
+        }
+
+        private void capturePush(long ptr, int count, VertexFormat format) {
             flushPendingVertex();
             if (count <= 0) {
                 return;
             }
             int stride = format.getVertexSize();
-            if (format != EntityVertex.FORMAT && stride != EntityVertexLayout.STRIDE_36B
+            if (format != DefaultVertexFormat.NEW_ENTITY
+                    && stride != EntityVertexLayout.STRIDE_36B
                     && stride != EntityVertexLayout.STRIDE_54B) {
                 return;
             }

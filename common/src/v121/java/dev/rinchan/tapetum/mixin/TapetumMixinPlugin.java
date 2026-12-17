@@ -4,7 +4,9 @@ import java.io.IOException;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Set;
+import org.objectweb.asm.Opcodes;
 import org.objectweb.asm.tree.ClassNode;
+import org.objectweb.asm.tree.MethodNode;
 import org.spongepowered.asm.mixin.MixinEnvironment;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
 import org.spongepowered.asm.mixin.extensibility.IMixinInfo;
@@ -21,6 +23,10 @@ public final class TapetumMixinPlugin implements IMixinConfigPlugin {
     private static final String SODIUM_MULTI_CONSUMER =
             "net.caffeinemc.mods.sodium.mixin.core.render.immediate.consumer.VertexMultiConsumerMixin$DoubleMixin";
     private static final String IRIS_SHADOW = "net.irisshaders.iris.shadows.ShadowRenderer";
+    private static final String VERTEX_FORMAT_PUSH_DESC_MOJANG =
+            "(Lorg/lwjgl/system/MemoryStack;JILcom/mojang/blaze3d/vertex/VertexFormat;)V";
+    private static final String VERTEX_FORMAT_PUSH_DESC_INTERMEDIARY =
+            "(Lorg/lwjgl/system/MemoryStack;JILnet/minecraft/class_293;)V";
 
     @Override
     public void onLoad(String mixinPackage) {}
@@ -55,22 +61,25 @@ public final class TapetumMixinPlugin implements IMixinConfigPlugin {
         }
 
         boolean hasSodium = hasAll(SODIUM_WRITER);
+        boolean hasVertexFormatWriter = hasSodium && hasVertexFormatWriterAbi();
         boolean hasIris = hasAll(IRIS_SHADOW);
 
         // Layer 1: Universal Vanilla 54B/36B fast paths
         if (hasSodium) {
+            mixins.add("vanilla.BufferBuilderFormatAccessor");
             mixins.add("vanilla.VanillaCubeFastMixin");
             mixins.add("vanilla.VertexMultiConsumerFormatMixin");
-            if (!hasAll(SODIUM_MULTI_CONSUMER)) {
+            if (hasVertexFormatWriter && !hasAll(SODIUM_MULTI_CONSUMER)) {
                 mixins.add("vanilla.VertexMultiConsumerFastMixin");
             }
         }
 
-        // Layer 1: Wrapper fast-path routers
-        if (hasSodium && hasAll("com.github.mcmodderanchor.simplebedrockmodel.v2.client.mesh.capture.LightPassVertexRouter")) {
+        // Layer 1: Wrapper fast-path routers (require VertexFormat-based VertexBufferWriter ABI)
+        if (hasVertexFormatWriter
+                && hasAll("com.github.mcmodderanchor.simplebedrockmodel.v2.client.mesh.capture.LightPassVertexRouter")) {
             mixins.add("vertex.LightPassVertexRouterFastMixin");
         }
-        if (hasSodium && hasAll("com.tacz.guns.client.model.bedrock.UnshadedVertexConsumer")) {
+        if (hasVertexFormatWriter && hasAll("com.tacz.guns.client.model.bedrock.UnshadedVertexConsumer")) {
             mixins.add("vertex.UnshadedVertexConsumerFastMixin");
         }
 
@@ -178,6 +187,37 @@ public final class TapetumMixinPlugin implements IMixinConfigPlugin {
 
     private static boolean isClientSide() {
         return MixinEnvironment.getCurrentEnvironment().getSide() == MixinEnvironment.Side.CLIENT;
+    }
+
+    private static boolean hasVertexFormatWriterAbi() {
+        try {
+            ClassNode writerNode = MixinService.getService().getBytecodeProvider().getClassNode(SODIUM_WRITER);
+            return isVertexFormatWriterAbi(writerNode);
+        } catch (ClassNotFoundException | IOException ignored) {
+            return false;
+        }
+    }
+
+    public static boolean isVertexFormatWriterAbi(ClassNode writerNode) {
+        if (writerNode == null || writerNode.methods == null) {
+            return false;
+        }
+        boolean hasVertexFormatPush = false;
+        boolean hasIncompatibleAbstractPush = false;
+        for (MethodNode m : writerNode.methods) {
+            if ((m.access & Opcodes.ACC_STATIC) != 0) {
+                continue;
+            }
+            if ("push".equals(m.name) || "sodium$push".equals(m.name)) {
+                if (VERTEX_FORMAT_PUSH_DESC_MOJANG.equals(m.desc)
+                        || VERTEX_FORMAT_PUSH_DESC_INTERMEDIARY.equals(m.desc)) {
+                    hasVertexFormatPush = true;
+                } else if ((m.access & Opcodes.ACC_ABSTRACT) != 0) {
+                    hasIncompatibleAbstractPush = true;
+                }
+            }
+        }
+        return hasVertexFormatPush && !hasIncompatibleAbstractPush;
     }
 
     private static boolean hasAll(String... classNames) {

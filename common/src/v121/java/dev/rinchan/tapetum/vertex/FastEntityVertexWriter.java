@@ -1,22 +1,21 @@
 package dev.rinchan.tapetum.vertex;
 
+import com.mojang.blaze3d.vertex.DefaultVertexFormat;
 import com.mojang.blaze3d.vertex.PoseStack;
 import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import dev.rinchan.tapetum.geometry.BakedQuadMesh;
-import net.caffeinemc.mods.sodium.api.memory.MemoryIntrinsics;
-import net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter;
-import net.caffeinemc.mods.sodium.api.vertex.format.common.EntityVertex;
-import net.caffeinemc.mods.sodium.client.render.vertex.buffer.BufferBuilderExtension;
+import dev.rinchan.tapetum.mixin.vanilla.BufferBuilderFormatAccessor;
 import org.joml.Matrix3f;
 import org.joml.Matrix4f;
 import org.lwjgl.system.MemoryStack;
 import org.lwjgl.system.MemoryUtil;
 
 /**
- * Layer 1 unified off-heap vertex writer supporting both Sodium 36B {@code EntityVertex.FORMAT}
- * and Iris 54B {@code IrisVertexFormats.ENTITY} direct {@code copyMemory} submission, with
- * automatic fallback to standard {@link VertexConsumer} for unknown formats or wrappers.
+ * Layer 1 unified off-heap vertex writer supporting both 36B {@code DefaultVertexFormat.NEW_ENTITY}
+ * and Iris 54B {@code IrisVertexFormats.ENTITY} direct {@code copyMemory} submission via
+ * {@link SodiumVertexBridge}, with automatic fallback to standard {@link VertexConsumer} for
+ * unknown formats, wrappers, or unsupported Sodium ABIs.
  */
 public final class FastEntityVertexWriter {
     public enum Mode {
@@ -29,15 +28,13 @@ public final class FastEntityVertexWriter {
     public static final int SCRATCH_MAX_VERTS = 1020;
     private static final int SCRATCH_BYTES = SCRATCH_MAX_VERTS * EntityVertexLayout.STRIDE_54B;
 
-    private static final boolean SODIUM_PRESENT = detectSodium();
-
     private static final ThreadLocal<ScratchBuffer> PRIMARY_SCRATCH = ThreadLocal.withInitial(ScratchBuffer::new);
     private static final ThreadLocal<ScratchBuffer> UNSHADED_SCRATCH = ThreadLocal.withInitial(ScratchBuffer::new);
 
     private FastEntityVertexWriter() {}
 
     public static boolean isSodiumPresent() {
-        return SODIUM_PRESENT;
+        return SodiumVertexBridge.isAvailable();
     }
 
     public static boolean canWrite54B(VertexConsumer consumer) {
@@ -45,14 +42,14 @@ public final class FastEntityVertexWriter {
     }
 
     public static VertexFormat extractFormat(VertexConsumer consumer) {
-        if (consumer == null || !SODIUM_PRESENT) {
+        if (consumer == null || !SodiumVertexBridge.isAvailable()) {
             return null;
         }
         return SodiumAccess.extractFormat(consumer);
     }
 
     public static Mode resolveMode(VertexConsumer consumer) {
-        if (consumer == null || !SODIUM_PRESENT) {
+        if (consumer == null || !SodiumVertexBridge.isAvailable()) {
             return Mode.FALLBACK_CONSUMER;
         }
         return SodiumAccess.resolveMode(consumer);
@@ -262,22 +259,22 @@ public final class FastEntityVertexWriter {
             float nx,
             float ny,
             float nz) {
-        if (count <= 0 || !SODIUM_PRESENT) {
+        if (count <= 0 || !SodiumVertexBridge.isAvailable()) {
             return;
         }
         SodiumAccess.pushWithFixedNormal(delegate, stack, srcPtr, count, format, nx, ny, nz);
     }
 
     public static void routeLightPassBuffer(
-            VertexBufferWriter ordinaryWriter,
-            VertexBufferWriter emissiveWriter,
+            Object ordinaryWriter,
+            Object emissiveWriter,
             int primitiveSize,
             MemoryStack stack,
             long ptr,
             int count,
             VertexFormat format,
             int stride) {
-        if (count <= 0) {
+        if (count <= 0 || !SodiumVertexBridge.isAvailable()) {
             return;
         }
         int runStart = 0;
@@ -300,15 +297,15 @@ public final class FastEntityVertexWriter {
                 runEmissive = primEmissive;
                 hasRun = true;
             } else if (primEmissive != runEmissive) {
-                VertexBufferWriter target = runEmissive ? emissiveWriter : ordinaryWriter;
-                target.push(stack, ptr + (long) runStart * stride, primStart - runStart, format);
+                Object target = runEmissive ? emissiveWriter : ordinaryWriter;
+                SodiumVertexBridge.push(target, stack, ptr + (long) runStart * stride, primStart - runStart, format);
                 runStart = primStart;
                 runEmissive = primEmissive;
             }
         }
         if (hasRun && runStart < count) {
-            VertexBufferWriter target = runEmissive ? emissiveWriter : ordinaryWriter;
-            target.push(stack, ptr + (long) runStart * stride, count - runStart, format);
+            Object target = runEmissive ? emissiveWriter : ordinaryWriter;
+            SodiumVertexBridge.push(target, stack, ptr + (long) runStart * stride, count - runStart, format);
         }
     }
 
@@ -327,7 +324,7 @@ public final class FastEntityVertexWriter {
     }
 
     public static VertexFormat entityFormat36B() {
-        return SODIUM_PRESENT ? SodiumAccess.entityFormat() : null;
+        return DefaultVertexFormat.NEW_ENTITY;
     }
 
     public static void pushScratch(
@@ -410,30 +407,14 @@ public final class FastEntityVertexWriter {
         }
     }
 
-    private static boolean detectSodium() {
-        try {
-            Class.forName(
-                    "net.caffeinemc.mods.sodium.api.vertex.buffer.VertexBufferWriter",
-                    false,
-                    FastEntityVertexWriter.class.getClassLoader());
-            return true;
-        } catch (ClassNotFoundException | LinkageError ignored) {
-            return false;
-        }
-    }
-
     private static final class ScratchBuffer {
         final long ptr = MemoryUtil.nmemAlignedAlloc(64L, SCRATCH_BYTES);
     }
 
     private static final class SodiumAccess {
-        static VertexFormat entityFormat() {
-            return EntityVertex.FORMAT;
-        }
-
         static VertexFormat extractFormat(VertexConsumer consumer) {
-            if (consumer instanceof BufferBuilderExtension ext) {
-                return ext.sodium$getVertexFormat();
+            if (consumer instanceof BufferBuilderFormatAccessor accessor) {
+                return accessor.tapetum$getFormat();
             }
             if (consumer instanceof FormatAwareWriter aware) {
                 return aware.tapetum$getTargetFormat();
@@ -442,7 +423,7 @@ public final class FastEntityVertexWriter {
         }
 
         static Mode resolveMode(VertexConsumer consumer) {
-            if (VertexBufferWriter.tryOf(consumer) == null) {
+            if (SodiumVertexBridge.tryOf(consumer) == null) {
                 return Mode.FALLBACK_CONSUMER;
             }
             VertexFormat fmt = extractFormat(consumer);
@@ -453,7 +434,7 @@ public final class FastEntityVertexWriter {
             if (irisFmt != null && fmt == irisFmt) {
                 return Mode.FAST_54B;
             }
-            if (fmt == EntityVertex.FORMAT) {
+            if (fmt == DefaultVertexFormat.NEW_ENTITY) {
                 return Mode.FAST_36B;
             }
             return Mode.FALLBACK_CONSUMER;
@@ -472,8 +453,13 @@ public final class FastEntityVertexWriter {
                 float fixedNx,
                 float fixedNy,
                 float fixedNz) {
-            VertexBufferWriter writer = VertexBufferWriter.of(consumer);
-            VertexFormat format = format54B ? IrisVertexBridge.getVerifiedEntityFormat() : EntityVertex.FORMAT;
+            Object writer = SodiumVertexBridge.tryOf(consumer);
+            if (writer == null) {
+                emitQuadsFallback(
+                        mesh, poseMat, normalMat, consumer, light, overlay, abgr, useFixedNormal, fixedNx, fixedNy, fixedNz);
+                return;
+            }
+            VertexFormat format = format54B ? IrisVertexBridge.getVerifiedEntityFormat() : DefaultVertexFormat.NEW_ENTITY;
             short entityId = format54B ? IrisVertexBridge.currentEntityId() : 0;
             short blockEntityId = format54B ? IrisVertexBridge.currentBlockEntityId() : 0;
             short itemId = format54B ? IrisVertexBridge.currentItemId() : 0;
@@ -502,15 +488,19 @@ public final class FastEntityVertexWriter {
                             fixedNy,
                             fixedNz,
                             scratchPtr);
-                    writer.push(stack, scratchPtr, verts, format);
+                    SodiumVertexBridge.push(writer, stack, scratchPtr, verts, format);
                 }
             }
         }
 
         static void pushScratch(
                 VertexConsumer consumer, MemoryStack stack, long ptr, int count, boolean format54B) {
-            VertexFormat format = format54B ? IrisVertexBridge.getVerifiedEntityFormat() : EntityVertex.FORMAT;
-            VertexBufferWriter.of(consumer).push(stack, ptr, count, format);
+            Object writer = SodiumVertexBridge.tryOf(consumer);
+            if (writer == null) {
+                return;
+            }
+            VertexFormat format = format54B ? IrisVertexBridge.getVerifiedEntityFormat() : DefaultVertexFormat.NEW_ENTITY;
+            SodiumVertexBridge.push(writer, stack, ptr, count, format);
         }
 
         static void pushWithFixedNormal(
@@ -522,12 +512,15 @@ public final class FastEntityVertexWriter {
                 float nx,
                 float ny,
                 float nz) {
-            VertexBufferWriter writer = VertexBufferWriter.of(delegate);
+            Object writer = SodiumVertexBridge.tryOf(delegate);
+            if (writer == null) {
+                return;
+            }
             int stride = format.getVertexSize();
             VertexFormat irisFmt = IrisVertexBridge.getVerifiedEntityFormat();
-            boolean knownLayout = format == EntityVertex.FORMAT || (irisFmt != null && format == irisFmt);
+            boolean knownLayout = format == DefaultVertexFormat.NEW_ENTITY || (irisFmt != null && format == irisFmt);
             if (!knownLayout) {
-                writer.push(stack, srcPtr, count, format);
+                SodiumVertexBridge.push(writer, stack, srcPtr, count, format);
                 return;
             }
             int packedNormal = EntityVertexLayout.packNormI8(nx, ny, nz);
@@ -537,13 +530,13 @@ public final class FastEntityVertexWriter {
             for (int offset = 0; offset < count; offset += maxVerts) {
                 int batch = Math.min(maxVerts, count - offset);
                 int bytes = batch * stride;
-                MemoryIntrinsics.copyMemory(srcPtr + (long) offset * stride, dstPtr, bytes);
+                MemoryUtil.memCopy(srcPtr + (long) offset * stride, dstPtr, bytes);
                 long p = dstPtr + EntityVertexLayout.OFFSET_NORMAL;
                 for (int i = 0; i < batch; i++) {
                     MemoryUtil.memPutInt(p, packedNormal);
                     p += stride;
                 }
-                writer.push(stack, dstPtr, batch, format);
+                SodiumVertexBridge.push(writer, stack, dstPtr, batch, format);
             }
         }
     }

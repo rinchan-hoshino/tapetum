@@ -1,15 +1,32 @@
 package net.caffeinemc.mods.sodium.api.vertex.buffer;
 
-import com.mojang.blaze3d.vertex.VertexConsumer;
 import com.mojang.blaze3d.vertex.VertexFormat;
 import org.lwjgl.system.MemoryStack;
 
+/**
+ * Compile-only dual-ABI stub for classes/Mixins implementing {@code VertexBufferWriter}.
+ *
+ * <p>Intentionally omits static helpers ({@code of}, {@code tryOf}, {@code copyInto}) so all
+ * call sites must route through {@code SodiumVertexBridge} at compile time.
+ */
 public interface VertexBufferWriter {
-    static VertexBufferWriter of(VertexConsumer consumer) { throw new UnsupportedOperationException(); }
-    static VertexBufferWriter tryOf(VertexConsumer consumer) { throw new UnsupportedOperationException(); }
-    void push(MemoryStack stack, long ptr, int count, VertexFormat format);
-    default boolean canUseIntrinsics() { return true; }
-    static void copyInto(VertexBufferWriter writer, MemoryStack stack, long ptr, int count, VertexFormat format) {
+    default void push(MemoryStack stack, long ptr, int count, VertexFormat format) {
         throw new UnsupportedOperationException();
+    }
+
+    default void sodium$push(MemoryStack stack, long ptr, int count, VertexFormat format) {
+        throw new UnsupportedOperationException();
+    }
+
+    default boolean canUseIntrinsics() {
+        return true;
+    }
+
+    default boolean sodium$canUseIntrinsics() {
+        return true;
+    }
+
+    default boolean sodium$canUseIntrinsics(VertexFormat format) {
+        return sodium$canUseIntrinsics();
     }
 }

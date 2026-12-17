@@ -36,6 +36,10 @@ sourceSets.main.resources.srcDir file("src/${apiLayer}/resources")
 sourceSets.main.compileClasspath += sourceSets.compatStub.output
 
 sourceSets.test.java.srcDir root.file('common/src/test/java')
+def apiTestDir = root.file("common/src/test_${apiLayer}/java")
+if (apiTestDir.exists()) {
+    sourceSets.test.java.srcDir apiTestDir
+}
 sourceSets.test.compileClasspath += sourceSets.main.compileClasspath + sourceSets.compatStub.output
 sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.compatStub.output
 

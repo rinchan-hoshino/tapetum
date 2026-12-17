@@ -1,5 +1,12 @@
 # Changelog
 
+## [1.1.3] - 2026-12-17
+
+### Fixed
+- Fixed `NoSuchMethodError` / `AbstractMethodError` crash on Minecraft `1.21.1` with Sodium `0.8.14+` (including `0.8.15`, where `VertexBufferWriter.push` / `canUseIntrinsics` were renamed to `sodium$push` / `sodium$canUseIntrinsics`) by introducing `SodiumVertexBridge` with one-time `MethodHandle` ABI probing and zero-allocation `invokeExact` dispatch across Sodium `0.8.14+`, `0.8.0–0.8.13`, and `0.6.x` (plus graceful fallback with a single warning on unknown ABIs).
+- Removed all `1.21.1` bindings to Sodium `0.8.x` internals (`BufferBuilderExtension` replaced by `BufferBuilderFormatAccessor`, `EntityVertex.FORMAT` replaced by `DefaultVertexFormat.NEW_ENTITY`, `MemoryIntrinsics.copyMemory` replaced by `MemoryUtil.memCopy`) and updated all four `VertexBufferWriter` implementations (`BakedQuadMesh$SodiumCaptureBuilder`, `LightPassVertexRouterFastMixin`, `UnshadedVertexConsumerFastMixin`, `VertexMultiConsumerFastMixin`) to expose dual `push`/`sodium$push` and `canUseIntrinsics`/`sodium$canUseIntrinsics` methods.
+- Added ASM `VertexBufferWriter` ABI signature gating in `TapetumMixinPlugin` (supporting both Mojang and Fabric Intermediary descriptors) and `SodiumVertexBridge.supportsVertexFormatWriter()` gating in `BakedQuadMesh`, plus `SodiumVertexBridgeContractTest` covering all 4 ABI paths, packaged JAR bytecode hygiene, and optional real Sodium `0.8.15` JAR verification.
+
 ## [1.1.2] - 2026-12-12
 
 ### Added
