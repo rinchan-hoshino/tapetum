@@ -75,7 +75,7 @@ Configure in-game or edit `config/tapetum.json`:
 
 ## Compatibility
 
-- **Supported versions (12 targets)**: Minecraft `1.20.1` (Fabric & Forge), `1.21.1` (Fabric & NeoForge), `26.1.2` (Fabric & NeoForge), `26.2` (Fabric & NeoForge), `26.3` (Fabric & NeoForge), and `26.4` (Fabric & NeoForge).
+- **Supported versions (12 targets)**: Minecraft `1.20.1` (Fabric & Forge), `1.21.1` (Fabric & NeoForge), `26.1.2` (Fabric & NeoForge), `26.2` (Fabric & NeoForge), `26.3` (Fabric & NeoForge), and `26.4.1` (Fabric & NeoForge).
 - **Client-only performance mod**: Safe to leave in server mod folders. Client rendering hooks never load on dedicated servers, and no hard dependencies are required (Tapetum safely idles if shaders or optional content mods are absent).
 - **Sodium / Embeddium & Iris / Oculus**: Built specifically to pair with Sodium/Embeddium's off-heap `VertexBufferWriter` and Iris/Oculus's 54/56-byte extended shader vertex format, keeping both intact and falling back gracefully to standard `VertexConsumer` whenever a custom wrapper or unknown format is encountered.
 - **ScalableLux, Starlight, Moonrise & C2ME**: Fully compatible and orthogonal. Those mods optimize chunk lighting, chunk scheduling, and multithreaded world generation, whereas Tapetum only optimizes client-side entity and block-entity quad/tangent emission on the render thread, so their mixin targets and runtime paths do not overlap.

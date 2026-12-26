@@ -65,10 +65,10 @@ python3 scripts/build-matrix.py ${PROFILE_ARG[@]+"${PROFILE_ARG[@]}"}
 
 if [[ ${#PROFILE_ARG[@]} -eq 0 ]]; then
     echo ""
-    echo "=== [2/3] Running MC 26.4 NeoForge bytecode contract, side-isolation & 56B vertex parity tests ==="
+    echo "=== [2/3] Running MC 26.4.1 NeoForge bytecode contract, side-isolation & 56B vertex parity tests ==="
     ./gradlew :neoforge:test \
         --rerun-tasks \
-        -Pminecraft_version=26.4 \
+        -Pminecraft_version=26.4.1 \
         -Ploader=neoforge \
         "-Porg.gradle.java.installations.paths=${INSTALLATIONS_PATHS}" \
         --no-configuration-cache \

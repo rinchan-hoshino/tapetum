@@ -1,5 +1,10 @@
 # Changelog
 
+## [1.1.4] - 2026-12-26
+
+### Added
+- Updated the Minecraft `26.4` release targets to `26.4.1` (Fabric `0.20.1` & NeoForge `26.4.1.5-beta`).
+
 ## [1.1.3] - 2026-12-17
 
 ### Fixed
